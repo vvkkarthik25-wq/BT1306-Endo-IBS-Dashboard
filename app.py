@@ -1,5 +1,8 @@
+import os
 import pandas as pd
 import plotly.express as px
+import py3Dmol
+from stmol import showmol
 import streamlit as st
 
 st.set_page_config(
@@ -11,15 +14,17 @@ st.set_page_config(
 # --- Header ---
 st.title("Endometriosis + IBS Dual-Disease Drug Repurposing Dashboard")
 st.caption(
-    "BT1306 Product Development Project | Network Pharmacology Targeting Shared Neuroimmune & Pain Pathways"
+    "BT1306 Product Development Project | Network Pharmacology & Molecular"
+    " Docking"
 )
 
 # --- Top Metrics Row ---
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Shared Genes (GeneCards)", "113")
-c2.metric("STRING Network Cutoff", "0.700 (High)")
-c3.metric("Hub Proteins Ranked", "Top 10")
+c1, c2, c3, c4, c5 = st.columns(5)
+c1.metric("Shared Genes", "113")
+c2.metric("STRING Cutoff", "0.700 (High)")
+c3.metric("Hub Proteins", "Top 10")
 c4.metric("DGIdb Approved Pairs", "560")
+c5.metric("Best Docking Score", "-7.5 kcal/mol")
 
 st.divider()
 
@@ -50,7 +55,7 @@ drug_data = [
         "Notes": (
             "Hits 3 hubs including TNF and TGFB1. Mast cell activation and"
             " TGF-beta fibrosis drive both IBS visceral hypersensitivity and"
-            " endometriosis pain."
+            " endometriosis pain. Strongest TGFB1 docking score (-7.4 kcal/mol)."
         ),
     },
     {
@@ -62,9 +67,9 @@ drug_data = [
         "Max Interaction Score": 0.2093,
         "Drug Class": "Antifibrotic / anti-inflammatory",
         "Notes": (
-            "Strong TGFB1 interaction score (0.2093), relevant to fibrosis and"
-            " pelvic adhesions in advanced endometriosis. Trade-offs include GI"
-            " upset and photosensitivity."
+            "Highest non-chemo DGIdb score (0.2093 on TGFB1), relevant to"
+            " fibrosis and pelvic adhesions in advanced endometriosis."
+            " Trade-offs include GI upset and photosensitivity."
         ),
     },
     {
@@ -77,8 +82,8 @@ drug_data = [
         "Drug Class": "Anti-TNF biologic (DMARD)",
         "Notes": (
             "Targets two primary neuroimmune inflammation hubs (TNF, NFKB1)."
-            " Injectable biologic (cost/infection risk)—best framed for severe"
-            " refractory cases."
+            " Injectable recombinant fusion protein (~102.5 kDa)—excluded from"
+            " small-molecule cavity docking."
         ),
     },
     {
@@ -165,6 +170,48 @@ drug_data = [
 
 df = pd.DataFrame(drug_data)
 
+docking_data = pd.DataFrame([
+    {
+        "Pair": "Celecoxib + CTNNB1",
+        "Drug": "CELECOXIB",
+        "Target": "CTNNB1",
+        "PDB ID": "1JDH",
+        "PubChem CID": "2662",
+        "Pocket": "C1",
+        "Vina Score (kcal/mol)": -7.5,
+        "Cavity Volume (Å³)": 522,
+        "Center (x,y,z)": "-3, 14, 50",
+        "Size (x,y,z)": "22, 22, 22",
+        "Image": "celecoxib_ctnnb1.jpg",
+    },
+    {
+        "Pair": "Tranilast + TGFB1",
+        "Drug": "TRANILAST",
+        "Target": "TGFB1",
+        "PDB ID": "5VQP",
+        "PubChem CID": "5282230",
+        "Pocket": "C1",
+        "Vina Score (kcal/mol)": -7.4,
+        "Cavity Volume (Å³)": 1585,
+        "Center (x,y,z)": "101, 40, 59",
+        "Size (x,y,z)": "24, 24, 24",
+        "Image": "tranilast_tgfb1.jpg",
+    },
+    {
+        "Pair": "Pirfenidone + TGFB1",
+        "Drug": "PIRFENIDONE",
+        "Target": "TGFB1",
+        "PDB ID": "5VQP",
+        "PubChem CID": "40632",
+        "Pocket": "C1",
+        "Vina Score (kcal/mol)": -6.1,
+        "Cavity Volume (Å³)": 1585,
+        "Center (x,y,z)": "101, 40, 59",
+        "Size (x,y,z)": "18, 26, 18",
+        "Image": "pirfenidone_tgfb1.jpg",
+    },
+])
+
 hub_data = pd.DataFrame({
     "Hub Gene": [
         "TP53",
@@ -206,12 +253,15 @@ filtered_df = df[
 ]
 
 # --- Tabs ---
-tab1, tab2, tab3 = st.tabs(
-    ["Candidate Rankings", "Hub Gene Landscape", "Methodology & Limitations"]
-)
+tab1, tab2, tab3, tab4 = st.tabs([
+    "Candidate Rankings",
+    "Molecular Docking & 3D View",
+    "Hub Gene Landscape",
+    "Methodology & Limitations",
+])
 
 with tab1:
-  col_left, col_right = st.columns([3, 2])
+  col_left, col_right = st.columns([3.5, 1.5])
   with col_left:
     st.subheader("Shortlisted & Benchmark Drugs")
     st.dataframe(
@@ -237,7 +287,7 @@ with tab1:
         height=380,
     )
     fig_bar.update_layout(
-        margin=dict(l=10, r=10, t=20, b=10), legend=dict(orientation="h", y=-0.2)
+        margin=dict(l=10, r=10, t=20, b=10), legend=dict(orientation="h", y=-0.25)
     )
     st.plotly_chart(fig_bar, use_container_width=True)
 
@@ -252,6 +302,68 @@ with tab1:
       st.write(f"**Assessment:** {row['Notes']}")
 
 with tab2:
+  st.subheader("CB-Dock2 Structure-Based Blind Docking Results")
+  col_d1, col_d2 = st.columns([3, 2])
+  with col_d1:
+    st.dataframe(
+        docking_data.drop(columns=["Image"]),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "Note: Etanercept (TNF biologic, ~102.5 kDa) was excluded from"
+        " small-molecule docking. In TGFB1 (5VQP) Pocket C1, Tranilast (-7.4"
+        " kcal/mol) outperformed Pirfenidone (-6.1 kcal/mol) by 1.3 kcal/mol."
+    )
+  with col_d2:
+    fig_dock = px.bar(
+        docking_data.sort_values("Vina Score (kcal/mol)", ascending=False),
+        x="Vina Score (kcal/mol)",
+        y="Pair",
+        orientation="h",
+        text="Vina Score (kcal/mol)",
+        color="Vina Score (kcal/mol)",
+        color_continuous_scale="Teal_r",
+        height=280,
+    )
+    fig_dock.update_layout(margin=dict(l=10, r=10, t=20, b=10))
+    st.plotly_chart(fig_dock, use_container_width=True)
+
+  st.divider()
+  st.subheader("Interactive 3D Target Protein Viewer (Live RCSB PDB)")
+  selected_pair = st.selectbox(
+      "Choose a drug–target complex to inspect:",
+      docking_data["Pair"].tolist(),
+  )
+  row_sel = docking_data[docking_data["Pair"] == selected_pair].iloc[0]
+
+  v_col1, v_col2 = st.columns([3, 2])
+  with v_col1:
+    view = py3Dmol.view(query=f"pdb:{row_sel['PDB ID']}")
+    view.setStyle({"cartoon": {"color": "spectrum"}})
+    view.addSurface(py3Dmol.VDW, {"opacity": 0.45, "color": "white"})
+    view.spin(True)
+    view.zoomTo()
+    showmol(view, height=450, width=700)
+    st.caption(
+        f"Live spinning 3D structure of **{row_sel['Target']}** (PDB:"
+        f" `{row_sel['PDB ID']}`). Drag to rotate, scroll to zoom."
+    )
+
+  with v_col2:
+    st.markdown(f"### {row_sel['Pair']}")
+    st.write(f"**Best Vina Score:** `{row_sel['Vina Score (kcal/mol)']} kcal/mol`")
+    st.write(f"**Top Pocket:** `{row_sel['Pocket']}` ({row_sel['Cavity Volume (Å³)']} Å³)")
+    st.write(f"**Docking Center (x,y,z):** `{row_sel['Center (x,y,z)']}`")
+    if os.path.exists(row_sel["Image"]):
+      st.image(row_sel["Image"], caption=f"CB-Dock2 pose: {row_sel['Pair']}")
+    else:
+      st.info(
+          f"Tip: Upload `{row_sel['Image']}` to your GitHub repo to display"
+          " your exact CB-Dock2 docked ligand screenshot here."
+      )
+
+with tab3:
   st.subheader("DGIdb Total Drug-Gene Interactions per Top 10 Hub Protein")
   fig_hub = px.bar(
       hub_data.sort_values("DGIdb Total Interactions", ascending=True),
@@ -270,7 +382,7 @@ with tab2:
       " reality filtering was applied to exclude cytotoxic chemotherapy."
   )
 
-with tab3:
+with tab4:
   st.markdown("""
     ### Computational Pipeline Summary
     1. **Target Collection (GeneCards):** Retrieved ~548 protein-coding genes each for Endometriosis and IBS using top Relevance Score filters.
@@ -278,9 +390,11 @@ with tab3:
     3. **PPI Network (STRING):** Built interaction network at **0.700 high confidence** (disconnected nodes hidden).
     4. **Hub Gene Ranking (Cytoscape):** Analyzed undirected network degree to isolate the **Top 10 Hub Proteins**.
     5. **Drug Repurposing (DGIdb):** Screened 1,700 total drug-gene interactions → filtered to **560 FDA-approved interactions** → removed antineoplastic/chemotherapy agents.
+    6. **Molecular Docking (CB-Dock2):** Blind-docked top 3 small-molecule pairs (`Celecoxib + CTNNB1`, `Tranilast + TGFB1`, `Pirfenidone + TGFB1`).
 
     ### Honest Limitations
     * **Oncology Bias:** Databases heavily over-represent cancer drugs for hubs like `TP53`, `PIK3CA`, and `EGFR`.
-    * **GI Safety Constraints:** High-scoring NSAIDs like `ASPIRIN` can exacerbate IBS symptoms despite hitting 5 shared targets.
-    * **Computational Only:** Requires experimental validation (e.g., cell assays / clinical chart review) before therapeutic claims.
+    * **Biologics & Cavity Docking:** `Etanercept` (~102.5 kDa fusion protein) requires protein–protein docking rather than small-molecule cavity docking.
+    * **No Template Match:** CB-Dock2 reported no existing templates, so scores are structure-based blind docking predictions (`CurPocket + AutoDock Vina`).
+    * **Computational Only:** Requires experimental validation (in-vitro assays, MD simulations under future scope, and clinical studies).
     """)
